@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `--no-skill-description-compression` disables background skill-description model calls without disabling skill discovery or the skill catalogue.
+
 ## [18.18.2] - 2026-11-08
 
 ### Breaking Changes
