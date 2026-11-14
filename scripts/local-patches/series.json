@@ -1,0 +1,8 @@
+{
+  "patches": [
+    {
+      "file": "0001-restricted-startup.patch",
+      "sha256": "bd18d2735c76836f4c8c068bab38f76c07e60756c9b83c2cff66b2b49030f203"
+    }
+  ]
+}
