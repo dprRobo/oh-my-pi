@@ -108,6 +108,9 @@ export const launchHelp = {
 		"no-extensions": Flags.boolean({
 			description: "Disable extension discovery (explicit -e paths still work)",
 		}),
+		"restricted-startup": Flags.boolean({
+			description: "Only explicitly requested tools from one trusted extension; no ambient discovery or MCP",
+		}),
 		"no-skills": Flags.boolean({ description: "Disable skills discovery and loading" }),
 		skills: Flags.string({ description: "Comma-separated glob patterns to filter skills (e.g., git-*,docker)" }),
 		"no-rules": Flags.boolean({ description: "Disable rules discovery and loading" }),

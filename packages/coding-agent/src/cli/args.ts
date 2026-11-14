@@ -85,6 +85,7 @@ export interface Args {
 	hooks?: string[];
 	extensions?: string[];
 	trustedExtensions?: string[];
+	restrictedStartup?: boolean;
 	noExtensions?: boolean;
 	pluginDirs?: string[];
 	print?: boolean;
@@ -388,6 +389,8 @@ export function parseArgs(inputArgs: string[], extensionFlags?: Map<string, { ty
 			result.printThoughts = true;
 		} else if (arg === "--no-extensions") {
 			result.noExtensions = true;
+		} else if (arg === "--restricted-startup") {
+			result.restrictedStartup = true;
 		} else if (arg === "--no-skills") {
 			result.noSkills = true;
 		} else if (arg === "--no-rules") {
@@ -449,6 +452,17 @@ export function parseArgs(inputArgs: string[], extensionFlags?: Map<string, { ty
 		if (!path.isAbsolute(trustedPath)) {
 			throw new CliUsageError(`--trusted-extension requires an absolute path: ${trustedPath}`);
 		}
+	}
+	if (
+		result.restrictedStartup &&
+		((result.trustedExtensions?.length ?? 0) !== 1 ||
+			!result.tools?.length ||
+			(result.pluginDirs?.length ?? 0) > 0 ||
+			result.mode === "acp")
+	) {
+		throw new CliUsageError(
+			"--restricted-startup requires one --trusted-extension and --tools; plugin directories and ACP are not allowed",
+		);
 	}
 
 	if (result.systemPrompt !== undefined && result.systemPromptTemplate !== undefined) {

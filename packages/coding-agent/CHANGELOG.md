@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `--restricted-startup` admits only explicitly requested tools from one trusted extension, suppressing ambient discovery and MCP before connection. Ordinary startup remains unchanged.
+
 ## [18.18.2] - 2026-11-08
 
 ### Breaking Changes

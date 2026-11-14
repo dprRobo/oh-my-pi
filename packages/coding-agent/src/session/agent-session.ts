@@ -2665,6 +2665,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			toolRegistry: config.toolRegistry,
 			createVibeTools: config.createVibeTools,
 			createThinkTool: config.createThinkTool,
+			allowRpcHostTools: config.allowRpcHostTools,
 			builtInToolNames: config.builtInToolNames,
 			mcpManagerToolNames: config.mcpManagerToolNames,
 			presentationPinnedToolNames: config.presentationPinnedToolNames,

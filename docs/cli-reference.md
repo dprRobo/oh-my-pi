@@ -140,6 +140,7 @@ See [providers](./providers.md) and [models](./models.md) for model resolution.
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--tools <a,b,c>`          | Comma-separated list of tools to enable (default: all).                                                                                                                                              |
 | `--no-tools`               | Disable all built-in tools.                                                                                                                                                                          |
+| `--restricted-startup`     | Admit only requested tools from one `--trusted-extension`; suppress ambient discovery and MCP before startup. Requires `--tools`; rejects plugin directories and ACP. |
 | `--no-lsp`                 | Disable LSP tools, formatting, and diagnostics.                                                                                                                                                      |
 | `--no-pty`                 | Disable PTY-based interactive bash execution.                                                                                                                                                        |
 | `--approval-mode <mode>`   | Override `tools.approvalMode` for this session (`always-ask`, `always-ask-cached`, `write`, or `yolo`). See [approval mode](./approval-mode.md).                                                     |
@@ -166,6 +167,23 @@ See [providers](./providers.md) and [models](./models.md) for model resolution.
 | `--no-skills`                     | Disable skills discovery and loading.                                                                                                                                                     |
 | `--no-rules`                      | Disable rules discovery and loading. See [context files](./context-files.md).                                                                                                             |
 | `--no-context-files`              | Disable [context files](./context-files.md) (`AGENTS.md`, `CLAUDE.md`, ...) for the working directory and every `--add-dir` root. Subagents inherit it.                                   |
+
+For an operator-custodied extension, use:
+
+```sh
+omp --mode rpc --restricted-startup --trusted-extension /protected/ui-exec.mjs --tools ui_exec
+```
+
+The restriction reuses the SDK's restricted tool policy. User/project MCP,
+ambient extension/hook/custom-tool discovery, skills, rules, context files and
+LSP are disabled; unrequested and late tools cannot expand the admitted set.
+Requested native/hidden tool names are rejected even if the module registers an
+override: native name-specific lifecycle behavior is not an extension-only grant.
+RPC host-tool installation and optional native thinking/vibe factories cannot
+widen this mode's tool inventory after startup.
+Without the flag, existing discovery and MCP behavior are unchanged.
+The caller must pin and protect the exact module; this option is not a hash
+verifier or an OS sandbox. The trusted tool still owns its execution boundary.
 
 #### System prompt
 

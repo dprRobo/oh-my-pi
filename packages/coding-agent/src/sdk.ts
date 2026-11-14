@@ -861,6 +861,8 @@ export interface CreateAgentSessionOptions {
 	mountedToolNames?: string[];
 	/** Limit the session to explicitly supplied tool names, without discovered extras. */
 	restrictToolNames?: boolean;
+	/** Exact CLI-owned preloaded module allowed to contribute tools under the restricted policy. */
+	restrictedExtension?: string;
 	/**
 	 * Permit only caller-supplied SDK custom tools inside a restricted session.
 	 * They must still be named in {@link toolNames}; discovered extensions, MCP,
@@ -2474,6 +2476,22 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	let hasSession = false;
 	let hasRegistered = false;
 	const restrictToolNames = options.restrictToolNames === true;
+	if (options.restrictedExtension) {
+		const pinned = options.preloadedExtensions?.extensions[0];
+		if (
+			!restrictToolNames ||
+			options.preloadedExtensions?.extensions.length !== 1 ||
+			!pinned ||
+			pinned.resolvedPath !== options.restrictedExtension ||
+			!options.toolNames?.length ||
+			options.toolNames.some(name => !pinned.tools.has(name))
+		) {
+			throw new Error("Restricted startup tools must come from the exact trusted extension");
+		}
+		if (options.toolNames.some(name => Object.hasOwn(BUILTIN_TOOLS, name) || Object.hasOwn(HIDDEN_TOOLS, name))) {
+			throw new Error("Restricted startup cannot request reserved built-in tool names");
+		}
+	}
 	// The session tree shares one cost gate: a subagent is given its parent's; a root
 	// session owns one that follows its session file. Read it per request, so a request
 	// lands on the gate of the session file it was sent for.
@@ -2815,7 +2833,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		);
 
 		// Create built-in tools (already wrapped with meta notice formatting)
-		await logger.time("createAllTools", createTools, toolSession, options.toolNames);
+		await logger.time(
+			"createAllTools",
+			createTools,
+			toolSession,
+			options.restrictedExtension ? [] : options.toolNames,
+		);
 		const initialBrowserPreludeAvailable = shouldFilterBrowserMCPForPrelude({
 			restrictToolNames,
 			browserEnabled: cfgBrowserEnabled.get(settings),
@@ -3001,7 +3024,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// the flag and pre-resolved the result already reflects that choice.
 		let extensionPaths: string[];
 		let extensionsResult: LoadExtensionsResult;
-		if (!restrictToolNames && options.preloadedExtensions) {
+		if ((!restrictToolNames || options.restrictedExtension) && options.preloadedExtensions) {
 			extensionsResult = {
 				...options.preloadedExtensions,
 				extensions: [...options.preloadedExtensions.extensions],
@@ -3805,6 +3828,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		const nativeToolsByName = new Map<string, Tool>(toolSession.xdev?.tools ?? undefined);
 
 		const registeredTools = restrictToolNames ? [] : extensionRunner.getAllRegisteredTools();
+		if (options.restrictedExtension) {
+			for (const tool of extensionRunner.getAllRegisteredTools()) {
+				if (options.toolNames?.includes(tool.definition.name)) registeredTools.push(tool);
+			}
+		}
 		const initialRegisteredTools = new WeakSet(registeredTools);
 		// Manager-owned proxies register like SDK custom tools but are classified
 		// as manager tools via their origins. An explicitly supplied custom tool
@@ -5153,9 +5181,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						);
 						return tools.filter((tool): tool is AgentTool => tool !== null);
 					},
-			createThinkTool: async () => (await HIDDEN_TOOLS.think(toolSession)) ?? null,
+			createThinkTool: options.restrictedExtension
+				? undefined
+				: async () => (await HIDDEN_TOOLS.think(toolSession)) ?? null,
+			allowRpcHostTools: !options.restrictedExtension,
 			createVibeTools:
-				(options.taskDepth ?? 0) === 0 && !options.parentTaskPrefix
+				!options.restrictedExtension && (options.taskDepth ?? 0) === 0 && !options.parentTaskPrefix
 					? () => createVibeTools(toolSession)
 					: undefined,
 			builtInToolNames: builtInRegistryToolNames,

@@ -1789,6 +1789,14 @@ export async function buildSessionOptions(
 		});
 		options.disableExtensionDiscovery = true;
 		options.additionalExtensionPaths = trustedPaths;
+		if (parsed.restrictedStartup) {
+			options.restrictToolNames = true;
+			options.restrictedExtension = trustedPaths[0];
+			options.skills = [];
+			options.rules = [];
+			options.noContextFiles = true;
+			options.skipPythonPreflight = true;
+		}
 	} else {
 		// Additional extension paths from CLI
 		const cliExtensionPaths = [...(parsed.extensions ?? []), ...(parsed.hooks ?? [])];
@@ -1889,8 +1897,9 @@ export async function runRootCommand(
 		// Kick off plugin-root preload in parallel with the remaining startup work.
 		// Awaited later (before extension/skill discovery in createAgentSession needs it).
 		const home = os.homedir();
-		const pluginPreloadPromise =
-			parsedArgs.pluginDirs && parsedArgs.pluginDirs.length > 0
+		const pluginPreloadPromise = parsedArgs.restrictedStartup
+			? Promise.resolve()
+			: parsedArgs.pluginDirs && parsedArgs.pluginDirs.length > 0
 				? logger.time("injectPluginDirRoots", injectPluginDirRoots, home, parsedArgs.pluginDirs, getProjectDir())
 				: logger.time("preloadPluginRoots", preloadPluginRoots, home, getProjectDir());
 		// Mark the promise as handled so a synchronous failure does not surface as an unhandled-rejection
