@@ -4,7 +4,7 @@
 
 ### Added
 
-- `--restricted-startup` admits only explicitly requested tools from one trusted extension, suppressing ambient discovery and MCP before connection. Ordinary startup remains unchanged.
+- `--restricted-startup` supports a custodied `rpc-ui` session with one non-deferrable trusted-extension tool and no advisors, ambient discovery or MCP; other modes, print, startup plan requests and slash-prefixed chat commands are refused. Ordinary startup remains unchanged.
 
 ## [18.18.2] - 2026-11-08
 

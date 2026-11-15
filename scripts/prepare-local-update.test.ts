@@ -34,7 +34,7 @@ async function seed(
 	options: {
 		conflict?: boolean;
 		badHash?: boolean;
-		failure?: "build" | "marker";
+		failure?: "build" | "marker" | "refused-mode" | "repair-refusals";
 		gitFailure?: "cancel" | "dual-error";
 	} = {},
 ): Promise<Fixture> {
@@ -55,6 +55,7 @@ async function seed(
 		GIT_COMMITTER_EMAIL: "fixture@example.invalid",
 		OMP_UPDATE_FIXTURE_AUDIT: audit,
 		OMP_UPDATE_FIXTURE_FAILURE: options.failure ?? "",
+		OMP_UPDATE_FIXTURE_MARKER_SOURCE: path.join(sourceRoot, markerRelative),
 		NO_COLOR: "1",
 		OMP_UPDATE_FIXTURE_REAL_GIT: Bun.which("git") ?? "",
 		OMP_UPDATE_FIXTURE_GIT_AUDIT: gitAudit,
@@ -110,7 +111,7 @@ async function run(fixture: Fixture, dryRun = false) {
 			stdin: "ignore",
 			stdout: "pipe",
 			stderr: "pipe",
-			timeout: 30_000,
+			timeout: 120_000,
 		},
 	);
 	const [exit, stdout, stderr] = await Promise.all([
@@ -239,6 +240,32 @@ test("UPD-5 only successful bound marker verification emits a hash-bound candida
 	}
 });
 
+test("UPD-A a candidate which starts refused plain RPC fails the real refusal verifier and receives no receipt", async () => {
+	const fixture = await seed({ failure: "refused-mode" });
+	try {
+		const sentinel = path.join(fixture.env.HOME!, ".local/bin/omp");
+		await Bun.write(sentinel, "SELECTED_RUNTIME_MUST_NOT_CHANGE");
+		const result = await run(fixture);
+		expect(result.exit, result.output).not.toBe(0);
+		expect(result.output).toContain("OPTION-A refuses plain rpc before trusted or ambient preload");
+		expect(result.output).toMatch(/Expected: not 0/);
+		expect(await Bun.file(path.join(fixture.destination, ".agent/local-update-receipt.json")).exists()).toBe(false);
+		expect(await Bun.file(sentinel).text()).toBe("SELECTED_RUNTIME_MUST_NOT_CHANGE");
+		const commands = Bun.JSONL.parse(await Bun.file(fixture.audit).text()) as {
+			args: string[];
+			binary?: string;
+			sha256?: string;
+		}[];
+		expect(commands.at(-1)?.args).toEqual(["test", path.join(fixture.repo, markerRelative)]);
+		expect(commands.at(-1)?.binary).toBe(path.join(fixture.destination, "packages/coding-agent/dist/omp"));
+		expect(commands.at(-1)?.sha256).toBe(
+			Bun.CryptoHasher.hash("sha256", await Bun.file(commands.at(-1)!.binary!).arrayBuffer(), "hex"),
+		);
+	} finally {
+		await fs.rm(fixture.root, { recursive: true, force: true });
+	}
+}, 150_000);
+
 type GitAudit = { event: string; pid?: number; cwd?: string; childAlive?: boolean };
 
 test.skipIf(process.platform === "win32")(
@@ -345,3 +372,30 @@ test("UPD-7 dry-run retains replay and cleanup errors and attempts remaining ind
 		await fs.rm(fixture.root, { recursive: true, force: true });
 	}
 });
+
+test("REPAIR UPD canonical unfiltered verifier rejects ACP and advisor refusal regressions without a ready receipt", async () => {
+	const fixture = await seed({ failure: "repair-refusals" });
+	try {
+		const sentinel = path.join(fixture.env.HOME!, ".local/bin/omp");
+		await Bun.write(sentinel, "SELECTED_RUNTIME_MUST_NOT_CHANGE");
+		const result = await run(fixture);
+		expect(result.exit, result.output).not.toBe(0);
+		expect(result.output).toContain("REPAIR F1 actual acp subcommand refuses the restricted profile before preload");
+		expect(result.output).toContain("REPAIR F2 advisor CLI opt-in is refused before preload");
+		expect(result.output).toMatch(/Expected: not 0/);
+		expect(await Bun.file(path.join(fixture.destination, ".agent/local-update-receipt.json")).exists()).toBe(false);
+		expect(await Bun.file(sentinel).text()).toBe("SELECTED_RUNTIME_MUST_NOT_CHANGE");
+		const commands = Bun.JSONL.parse(await Bun.file(fixture.audit).text()) as {
+			args: string[];
+			binary?: string;
+			sha256?: string;
+		}[];
+		expect(commands.at(-1)?.args).toEqual(["test", path.join(fixture.repo, markerRelative)]);
+		expect(commands.at(-1)?.binary).toBe(path.join(fixture.destination, "packages/coding-agent/dist/omp"));
+		expect(commands.at(-1)?.sha256).toBe(
+			Bun.CryptoHasher.hash("sha256", await Bun.file(commands.at(-1)!.binary!).arrayBuffer(), "hex"),
+		);
+	} finally {
+		await fs.rm(fixture.root, { recursive: true, force: true });
+	}
+}, 150_000);

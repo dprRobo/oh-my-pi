@@ -28,6 +28,19 @@ if (args[0] === "test") {
 	}
 	if (!args[1]?.endsWith("/packages/coding-agent/test/cli-restricted-startup.test.ts"))
 		throw new Error("Wrong marker suite");
+	if (["refused-mode", "repair-refusals"].includes(process.env.OMP_UPDATE_FIXTURE_FAILURE ?? "")) {
+		const marker = process.env.OMP_UPDATE_FIXTURE_MARKER_SOURCE;
+		if (!marker) throw new Error("Missing real refusal verifier source");
+		// Recipes stay synthetic. Run the ENTIRE canonical independently
+		// owned suite against the bound candidate. A zero-exit pseudo-binary
+		// concretely violates both legacy and repair refusal behavior.
+		const child = Bun.spawn([process.execPath, "test", marker], {
+			env: process.env,
+			stdout: "inherit",
+			stderr: "inherit",
+		});
+		process.exit(await child.exited);
+	}
 	process.exit(process.env.OMP_UPDATE_FIXTURE_FAILURE === "marker" ? 32 : 0);
 }
 throw new Error(`Unexpected updater command: ${JSON.stringify(args)}`);

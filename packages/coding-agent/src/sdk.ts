@@ -861,7 +861,7 @@ export interface CreateAgentSessionOptions {
 	mountedToolNames?: string[];
 	/** Limit the session to explicitly supplied tool names, without discovered extras. */
 	restrictToolNames?: boolean;
-	/** Exact CLI-owned preloaded module allowed to contribute tools under the restricted policy. */
+	/** @internal CLI-owned profile wiring; embedders must enforce equivalent entry and custody requirements. */
 	restrictedExtension?: string;
 	/**
 	 * Permit only caller-supplied SDK custom tools inside a restricted session.
@@ -2490,6 +2490,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		}
 		if (options.toolNames.some(name => Object.hasOwn(BUILTIN_TOOLS, name) || Object.hasOwn(HIDDEN_TOOLS, name))) {
 			throw new Error("Restricted startup cannot request reserved built-in tool names");
+		}
+		if (options.toolNames.some(name => pinned.tools.get(name)?.definition.deferrable === true)) {
+			throw new Error("--restricted-startup requires a non-deferrable tool");
 		}
 	}
 	// The session tree shares one cost gate: a subagent is given its parent's; a root
@@ -5042,7 +5045,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			parentId: resolvedAgentId,
 		});
 
-		// Full toolset for the advisor, built unconditionally so it can be toggled at
+		// Full toolset for unrestricted advisors, built so it can be toggled at
 		// runtime. Bound to a DISTINCT ToolSession (its own `-advisor` session id +
 		// agent id) so the advisor's tool state — snapshot, seen-lines, conflict, and
 		// summary caches, all keyed on session identity — stays isolated from the
@@ -5083,8 +5086,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			isToolActive: name => toolSession.isToolActive?.(name) === true,
 		};
 		const advisorToolBuilds: Array<Tool | null | Promise<Tool | null>> = [];
-		for (const name in BUILTIN_TOOLS) {
-			advisorToolBuilds.push(BUILTIN_TOOLS[name as keyof typeof BUILTIN_TOOLS](advisorToolSession));
+		if (!options.restrictedExtension) {
+			for (const name in BUILTIN_TOOLS) {
+				advisorToolBuilds.push(BUILTIN_TOOLS[name as keyof typeof BUILTIN_TOOLS](advisorToolSession));
+			}
 		}
 		const built = await Promise.all(advisorToolBuilds);
 		// Wrapped like every registry tool: `ExtensionToolWrapper` is where the
@@ -5113,6 +5118,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// block createAgentSession for tens of seconds while the whole file is
 		// streamed and parsed on the main thread.
 		session = new AgentSession({
+			restrictedStartup: Boolean(options.restrictedExtension),
 			cacheWarmer,
 			costGate: options.costGate,
 			advisorWatchdogPrompt,
@@ -5204,7 +5210,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			xdev: toolSession.xdev,
 			presentationPinnedToolNames,
 			setActiveToolNames: setSessionActiveToolNames,
-			ensureWriteRegistered,
+			ensureWriteRegistered: options.restrictedExtension ? undefined : ensureWriteRegistered,
 			isDeviceOnlyWrite: () => toolSession.deviceOnlyWrite === true,
 			setDeviceOnlyWrite: enabled => {
 				toolSession.deviceOnlyWrite = enabled ? true : undefined;

@@ -140,7 +140,7 @@ See [providers](./providers.md) and [models](./models.md) for model resolution.
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--tools <a,b,c>`          | Comma-separated list of tools to enable (default: all).                                                                                                                                              |
 | `--no-tools`               | Disable all built-in tools.                                                                                                                                                                          |
-| `--restricted-startup`     | Admit only requested tools from one `--trusted-extension`; suppress ambient discovery and MCP before startup. Requires `--tools`; rejects plugin directories and ACP. |
+| `--restricted-startup`     | CoEx-only `rpc-ui` profile: one non-deferrable trusted-extension tool, no advisors or ambient discovery/MCP. Refuses other modes (including the `acp` subcommand), print, startup plan requests, `--advisor` and slash-prefixed RPC input. |
 | `--no-lsp`                 | Disable LSP tools, formatting, and diagnostics.                                                                                                                                                      |
 | `--no-pty`                 | Disable PTY-based interactive bash execution.                                                                                                                                                        |
 | `--approval-mode <mode>`   | Override `tools.approvalMode` for this session (`always-ask`, `always-ask-cached`, `write`, or `yolo`). See [approval mode](./approval-mode.md).                                                     |
@@ -171,19 +171,58 @@ See [providers](./providers.md) and [models](./models.md) for model resolution.
 For an operator-custodied extension, use:
 
 ```sh
-omp --mode rpc --restricted-startup --trusted-extension /protected/ui-exec.mjs --tools ui_exec
+omp --mode rpc-ui --restricted-startup --trusted-extension /protected/ui-exec.mjs --tools ui_exec
 ```
 
-The restriction reuses the SDK's restricted tool policy. User/project MCP,
+This profile reuses the SDK's restricted tool policy. User/project MCP,
 ambient extension/hook/custom-tool discovery, skills, rules, context files and
-LSP are disabled; unrequested and late tools cannot expand the admitted set.
-Requested native/hidden tool names are rejected even if the module registers an
-override: native name-specific lifecycle behavior is not an extension-only grant.
+LSP are disabled. Exactly one tool name must be requested; the selected tool
+must not be deferrable. Native/hidden names are rejected even if the module
+registers an override.
+
+Other modes (including `omp acp`), `--print`, `--print-thoughts`, `--plan-yolo`,
+`--plan-yolo-into`, `--prewalk`, `--prewalk-into`, `--advisor` and enabled
+`plan.defaultOnStartup` are refused, not made safe. Configured prewalk and advisors
+stay off even when configuration requests them.
 RPC host-tool installation and optional native thinking/vibe factories cannot
-widen this mode's tool inventory after startup.
-Without the flag, existing discovery and MCP behavior are unchanged.
-The caller must pin and protect the exact module; this option is not a hash
-verifier or an OS sandbox. The trusted tool still owns its execution boundary.
+widen this profile's inventory; native write registration is not supplied.
+Unflagged discovery, commands and MCP are unchanged.
+
+All leading-slash text in RPC `prompt`, `steer`, `follow_up` and
+`abort_and_prompt` is refused with a profile error. No builtin, skill or extension
+slash command remains available through those inputs; there is no per-command
+exception list. Ordinary chat still reaches the model and its one admitted tool.
+Raw RPC control commands, including `bash`, remain privileged and must stay
+server-side, inaccessible to the editing principal.
+
+A legitimate message like `/src/App.tsx is broken`, with any images, is rejected
+whole even after leading spaces. CoEx receives `success:false` and
+`"Restricted startup does not accept slash commands"`; it must show the error or
+prefix the message with a non-space character before forwarding. A leading space
+does not help. With `abort_and_prompt`, the current turn is aborted and
+acknowledged first, then the late error and failed `prompt_result` follow;
+CoEx must handle that ordering—the refused message does not resume the old turn.
+
+The claim covers **one OMP-executed tool; provider-hosted tools are outside it**.
+Cursor can resolve `update_todos`/`read_todos` on its side and mirror todo state
+without an OMP tool execution. Anthropic/Umans hosted web search and native hosted
+tools in OpenAI Responses/Codex are also outside this boundary when enabled;
+this does not mean every request through those adapters enables hosted tools.
+CoEx must pin an exact provider, model ID, API variant, endpoint and request
+configuration verified not to enable hosted tools—**not Cursor**. A function-only
+Chat Completions route is a candidate, not a blanket guarantee for a provider brand
+or compatible endpoint. Keep `set_model` server-only and enforce that pin on every
+model change; `--restricted-startup` does not enforce a provider/model restriction.
+
+OMP checks the module path, not its owner, permissions, hash or imports. The
+caller must protect the module, its directories and every transitive import
+against writes by both the OMP and `ui_exec` users, and record approved hashes.
+The trusted module runs in-process with full host authority. This is not a
+malicious-extension sandbox, a hash verifier or general OMP confinement.
+A selected deferrable tool is refused before session start or execution; settings,
+auth, session/presence writes and the trusted factory may already have run.
+Pre-session `--profile x --alias y` setup can still write a shell alias before
+argument validation or profile refusal; this flag defines a session/tool boundary.
 
 #### System prompt
 

@@ -456,12 +456,19 @@ export function parseArgs(inputArgs: string[], extensionFlags?: Map<string, { ty
 	if (
 		result.restrictedStartup &&
 		((result.trustedExtensions?.length ?? 0) !== 1 ||
-			!result.tools?.length ||
+			result.tools?.length !== 1 ||
 			(result.pluginDirs?.length ?? 0) > 0 ||
-			result.mode === "acp")
+			result.mode !== "rpc-ui" ||
+			result.print ||
+			result.printThoughts ||
+			result.advisor ||
+			result.prewalk ||
+			result.prewalkInto !== undefined ||
+			result.planYolo ||
+			result.planYoloInto !== undefined)
 	) {
 		throw new CliUsageError(
-			"--restricted-startup requires one --trusted-extension and --tools; plugin directories and ACP are not allowed",
+			"--restricted-startup requires --mode rpc-ui without print or plan startup, one --trusted-extension and exactly one tool; plugin directories, --advisor and prewalk are not allowed",
 		);
 	}
 
