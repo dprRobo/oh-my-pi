@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added DAML highlighting for `.daml` files, `daml.bundle` manifests and `daml` fenced code.
+
 ## [18.18.4] - 2026-11-09
 
 ### Added

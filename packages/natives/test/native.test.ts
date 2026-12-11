@@ -279,6 +279,79 @@ describe("pi-natives", () => {
 		});
 	});
 
+	describe("DAML highlighting", () => {
+		const colors = {
+			comment: "<c>",
+			keyword: "<k>",
+			function: "<f>",
+			variable: "<v>",
+			string: "<s>",
+			number: "<n>",
+			type: "<t>",
+			operator: "<o>",
+			punctuation: "<p>",
+		};
+
+		it("selects the bundled DAML grammar and maps fields, types, numbers and comments", () => {
+			// DAML is Definitively Asserted Markup Language, not Digital Asset's Daml.
+			// Category sentinels prove this is real themed output, not alias-only support.
+			expect(getSupportedLanguages()).toContain("DAML");
+			expect(supportsLanguage("daml")).toBe(true);
+			expect(supportsLanguage("daml.bundle")).toBe(true);
+
+			const code = "port?: Int = 8080 # listen\nratio: Number = -2.5e+3\nclosed\nflag: true\n";
+			const out = highlightCode(code, "daml", colors);
+			expect(out).toContain("<v>port\x1b[39m");
+			expect(out).toContain("<t>Int\x1b[39m");
+			expect(out).toContain("<n>8080\x1b[39m");
+			expect(out).toContain("<c># listen\x1b[39m");
+			expect(out).toContain("<t>Number\x1b[39m");
+			expect(out).toContain("<n>-2.5e+3\x1b[39m");
+			expect(out).toContain("<k>closed\x1b[39m");
+			// constant.language uses the existing generic-constant -> number mapping.
+			expect(out).toContain("<n>true\x1b[39m");
+			expect(highlightCode(code, "DAML", colors)).toBe(out);
+			// This API accepts language/extension identifiers, not file paths.
+			expect(highlightCode(code, "daml.bundle", colors)).toBe(out);
+		});
+
+		it("keeps quoted hashes in strings and distinguishes ordinary escapes from raw Regex", () => {
+			const code = [
+				String.raw`caption: "a\"#quoted" # ordinary-tail`,
+				String.raw`pattern: !Regex "\d+#raw\" # raw-tail`,
+				"",
+			].join("\n");
+			const out = highlightCode(code, "daml", colors);
+			expect(out).toContain("<s>#quoted\x1b[39m");
+			expect(out).toContain("<c># ordinary-tail\x1b[39m");
+			expect(out).toContain("<t>!Regex\x1b[39m");
+			// Raw Regex has no escape scopes; even a backslash before " cannot hide the close.
+			expect(out).toContain("<s>\\d+#raw\\\x1b[39m");
+			expect(out).toContain("<c># raw-tail\x1b[39m");
+		});
+
+		it("retains ordinary and raw multiline payload state across streamed complete lines", () => {
+			const chunks = [
+				'message: """\n',
+				"  # ordinary payload\n",
+				"  \"\"\" # ordinary end\npattern: !Regex '''\n",
+				"  \\d+# raw payload\n",
+				"  ''' # raw end\ncount: 42",
+			];
+			const whole = highlightCode(chunks.join(""), "daml", colors);
+			expect(whole).toContain("<s>  # ordinary payload\n");
+			expect(whole).toContain("<s>  \\d+# raw payload\n");
+			expect(whole).toContain("<c># ordinary end\x1b[39m");
+			expect(whole).toContain("<c># raw end\x1b[39m");
+			expect(whole).toContain("<v>count\x1b[39m");
+			expect(whole).toContain("<n>42\x1b[39m");
+
+			const stream = new HighlightStream("daml", colors);
+			expect(stream.supported).toBe(true);
+			expect(chunks.map(chunk => stream.push(chunk)).join("")).toBe(whole);
+		});
+	});
+
 	describe("HighlightStream", () => {
 		const colors = {
 			comment: "<c>",
