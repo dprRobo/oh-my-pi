@@ -68,6 +68,8 @@ With the `tui.colorfulMarkdown` setting on (the default), headings, `**strong**`
 `toolDiffAdded`, `toolDiffRemoved`, `toolDiffContext`,
 `syntaxComment`, `syntaxKeyword`, `syntaxFunction`, `syntaxVariable`, `syntaxString`, `syntaxNumber`, `syntaxType`, `syntaxOperator`, `syntaxPunctuation`
 
+DAML fenced code (`daml`), `.daml` file previews and exact `daml.bundle` manifests use the bundled DAML grammar. It emits standard scopes such as `entity.name.label.daml` (fields), `entity.name.type.tag.daml` (assertions), `constant.numeric.daml` (numbers) and `string.regexp.daml` (raw Regex payloads), not colors. The existing native scope mapper applies the theme's syntax tokens; fields use `syntaxVariable`, types use `syntaxType`, and ordinary/raw strings share `syntaxString`. This is lexical display, independent of LSP diagnostics or schema resolution.
+
 ### Mode/thinking borders (9 required, 1 optional)
 
 `thinkingOff`, `thinkingMinimal`, `thinkingLow`, `thinkingMedium`, `thinkingHigh`, `thinkingXhigh`, optional `thinkingMax`, `bashMode`, `pythonMode`, `btwMode`

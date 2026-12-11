@@ -10,6 +10,7 @@ const EXTRA_SYNTAXES: &[(&str, &str)] = &[
 	("CMake", include_str!("CMake.sublime-syntax")),
 	("CMakeCommands", include_str!("CMakeCommands.sublime-syntax")),
 	("Dockerfile", include_str!("Dockerfile.sublime-syntax")),
+	("DAML", include_str!("DAML.sublime-syntax")),
 	("Elixir", include_str!("Elixir.sublime-syntax")),
 	("Regular Expressions (Elixir)", include_str!("Regular Expressions (Elixir).sublime-syntax")),
 	("Git Ignore", include_str!("Git Ignore.sublime-syntax")),

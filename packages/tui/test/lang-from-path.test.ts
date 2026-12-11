@@ -47,6 +47,13 @@ describe("getLanguageFromPath", () => {
 		expect(getLanguageFromPath("cmakelists.txt")).toBe("cmake");
 	});
 
+	it("selects DAML previews for .daml files and the exact daml.bundle basename", () => {
+		expect(getLanguageFromPath("/project/config.daml")).toBe("daml");
+		expect(getLanguageFromPath("/project/daml.bundle")).toBe("daml");
+		expect(getLanguageFromPath("/project/unrelated.bundle")).toBeUndefined();
+		expect(getLanguageFromPath("/project/config.daml.bundle")).toBeUndefined();
+	});
+
 	it("is case-insensitive on extensions", () => {
 		expect(getLanguageFromPath("Main.TS")).toBe("typescript");
 		expect(getLanguageFromPath("App.TSX")).toBe("tsx");

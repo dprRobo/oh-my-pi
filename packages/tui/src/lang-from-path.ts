@@ -93,6 +93,7 @@ const EXTENSION_LANG: Record<string, readonly [string, string]> = {
 	astro: ["astro", "astro"],
 
 	// Data
+	daml: ["daml", "daml"],
 	json: ["json", "json"],
 	jsonc: ["jsonc", "jsonc"],
 	yaml: ["yaml", "yaml"],
@@ -220,6 +221,7 @@ export function getLanguageFromPath(filePath: string): string | undefined {
 	if (baseName === ".emacs") return "emacs-lisp";
 	if (baseName === "justfile") return "just";
 	if (baseName === "cmakelists.txt") return "cmake";
+	if (baseName === "daml.bundle") return "daml";
 
 	const pair = EXTENSION_LANG[themeExtensionKey(filePath)];
 	if (pair) return pair[0];
@@ -236,6 +238,7 @@ export function isMarkdownPath(filePath: string): boolean {
  */
 export function detectLanguageId(filePath: string): string {
 	const baseName = path.basename(filePath).toLowerCase();
+	if (baseName === "daml.bundle") return "daml";
 	if (baseName === "dockerfile" || baseName.startsWith("dockerfile.") || baseName === "containerfile") {
 		return "dockerfile";
 	}

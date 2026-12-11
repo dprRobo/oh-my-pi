@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added DAML syntax highlighting with theme-owned styles for configuration fields, types, strings, raw Regex and native definitions.
+
 ## [19.0.1] - 2026-11-19
 
 ### Fixed
