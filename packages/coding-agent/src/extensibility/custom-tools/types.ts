@@ -16,7 +16,7 @@ import type {
 	ToolLoadMode,
 	ToolTier,
 } from "@oh-my-pi/pi-agent-core";
-import type { CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
+import type { CompactionModelCallUsage, CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
 import type { FetchImpl, Model, Static, TSchema } from "@oh-my-pi/pi-ai";
 import type { Component } from "@oh-my-pi/pi-tui";
 import type { logger as PiLogger } from "@oh-my-pi/pi-utils";
@@ -122,6 +122,7 @@ export type CustomToolSessionEvent =
 			reason: "auto_compaction_end";
 			action: "context-full" | "remote" | "handoff" | "shake" | "snapcompact";
 			result: CompactionResult | undefined;
+			modelCalls: readonly CompactionModelCallUsage[];
 			aborted: boolean;
 			willRetry: boolean;
 			errorMessage?: string;

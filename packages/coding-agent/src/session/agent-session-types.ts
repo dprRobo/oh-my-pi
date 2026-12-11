@@ -6,6 +6,7 @@ import type {
 	StreamFn,
 	ThinkingLevel,
 } from "@oh-my-pi/pi-agent-core";
+import type { CompactionModelCallUsage } from "@oh-my-pi/pi-agent-core/compaction";
 import type {
 	Context,
 	Effort,
@@ -377,6 +378,8 @@ export interface HandoffResult {
 export interface SessionHandoffOptions {
 	autoTriggered?: boolean;
 	signal?: AbortSignal;
+	/** Receives exact provider-reported usage after each completed handoff request. */
+	onModelCall?: (usage: CompactionModelCallUsage) => void;
 }
 
 /** Result from cycleModel(). */

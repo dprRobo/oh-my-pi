@@ -1,5 +1,5 @@
 import type { AgentEvent, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
-import type { CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
+import type { CompactionModelCallUsage, CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
 import type { Effort } from "@oh-my-pi/pi-ai";
 import type { Rule } from "../capability/rule";
 import type { RetryErrorUpdate } from "../extensibility/shared-events";
@@ -24,6 +24,8 @@ export type AgentSessionEvent =
 			type: "auto_compaction_end";
 			action: "context-full" | "remote" | "handoff" | "shake" | "snapcompact";
 			result: CompactionResult | undefined;
+			/** Exact provider-reported usage for completed model requests, when any ran. */
+			modelCalls?: readonly CompactionModelCallUsage[];
 			aborted: boolean;
 			willRetry: boolean;
 			errorMessage?: string;

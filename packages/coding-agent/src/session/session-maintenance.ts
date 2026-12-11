@@ -17,6 +17,7 @@ import {
 	CompactionCancelledError,
 	type CompactionDetails,
 	type CompactionPreparation,
+	type CompactionModelCallUsage,
 	type CompactionResult,
 	calculateContextTokens,
 	collectShakeRegions,
@@ -922,6 +923,7 @@ export class SessionMaintenance {
 			let tokensBefore: number;
 			let details: unknown;
 			let codexCompaction: CodexCompactionContext | undefined;
+			let modelCalls: readonly CompactionModelCallUsage[] = [];
 
 			// Snapcompact runs locally first. The frame cap is sized from the live
 			// model window via #computeSnapcompactMaxFrames so the post-render context
@@ -1014,6 +1016,7 @@ export class SessionMaintenance {
 				tokensBefore = compactionPrep.tokensBefore;
 				details = compactionPrep.details;
 				preserveData = compactionPrep.preserveData;
+				modelCalls = hookCompaction?.modelCalls ?? [];
 			} else if (snapcompactResult) {
 				summary = snapcompactResult.summary;
 				shortSummary = snapcompactResult.shortSummary;
@@ -1049,6 +1052,9 @@ export class SessionMaintenance {
 							remoteSystemPrompt: this.#host.baseSystemPrompt(),
 							convertToLlm: messages => this.#host.convertToLlmForSideRequest(messages),
 							codexCompaction,
+							onModelCall: usage => {
+								modelCalls = [...modelCalls, usage];
+							},
 						},
 						compactionCandidates,
 					);
@@ -1101,6 +1107,7 @@ export class SessionMaintenance {
 				tokensBefore,
 				details,
 				preserveData: snapcompact.stripPreservedArchive(preserveData),
+				modelCalls,
 			};
 			options?.onComplete?.(compactionResult);
 			return compactionResult;
@@ -3081,6 +3088,7 @@ export class SessionMaintenance {
 		const autoCompactionSignal = autoCompactionAbortController.signal;
 
 		let compactionCommitted = false;
+		const modelCalls: CompactionModelCallUsage[] = [];
 		try {
 			// Emit start AFTER the controller is installed so isCompacting is already true
 			// for any listener — and for input routed during this emit's event-loop yield:
@@ -3106,6 +3114,7 @@ export class SessionMaintenance {
 					tokensBefore: options.triggerContextTokens ?? armedSpec.result.tokensBefore,
 					details: armedSpec.result.details,
 					preserveData: armedSpec.result.preserveData,
+					modelCalls: armedSpec.result.modelCalls ?? [],
 					fromExtension: false,
 					codexCompaction: armedSpec.codexCompaction,
 					method: armedSpec.method,
@@ -3345,6 +3354,7 @@ export class SessionMaintenance {
 				handoffDocument = await this.#host.generateHandoffDocument(AUTO_HANDOFF_THRESHOLD_FOCUS, {
 					autoTriggered: true,
 					signal: autoCompactionSignal,
+					onModelCall: usage => modelCalls.push(usage),
 				});
 				if (autoCompactionSignal.aborted) {
 					await this.#emitLifecycleEvent(
@@ -3352,6 +3362,7 @@ export class SessionMaintenance {
 							type: "auto_compaction_end",
 							action,
 							result: undefined,
+							modelCalls,
 							aborted: true,
 							willRetry: false,
 						},
@@ -3368,6 +3379,7 @@ export class SessionMaintenance {
 							type: "auto_compaction_end",
 							action,
 							result: undefined,
+							modelCalls,
 							aborted: false,
 							willRetry: false,
 							errorMessage: "Auto-handoff returned no document; trying the next preferred compaction method.",
@@ -3523,6 +3535,7 @@ export class SessionMaintenance {
 				shortSummary = compactionPrep.shortSummary;
 				firstKeptEntryId = compactionPrep.firstKeptEntryId;
 				tokensBefore = compactionPrep.tokensBefore;
+				modelCalls.push(...(hookCompaction?.modelCalls ?? []));
 				details = compactionPrep.details;
 				preserveData = compactionPrep.preserveData;
 			} else if (handoffDocument) {
@@ -3603,6 +3616,7 @@ export class SessionMaintenance {
 									providerSessionState: this.#host.providerSessionState,
 									preferWebsockets: this.#host.preferWebsockets,
 									codexCompaction,
+									onModelCall: usage => modelCalls.push(usage),
 									// This loop already retries the whole compaction attempt on
 									// transient errors, so the summarization oneshots must not
 									// retry too — the budgets would multiply and each outer
@@ -3732,6 +3746,7 @@ export class SessionMaintenance {
 				tokensBefore,
 				details,
 				preserveData,
+				modelCalls,
 				fromExtension,
 				codexCompaction,
 				method: fromExtension ? undefined : method,
@@ -3756,6 +3771,7 @@ export class SessionMaintenance {
 						type: "auto_compaction_end",
 						action,
 						result: undefined,
+						modelCalls,
 						aborted: true,
 						willRetry: false,
 					},
@@ -3780,6 +3796,7 @@ export class SessionMaintenance {
 						type: "auto_compaction_end",
 						action,
 						result: undefined,
+						modelCalls,
 						aborted: false,
 						willRetry: false,
 						errorMessage: `${contextErrorMessage}; trying the next preferred compaction method.`,
@@ -3796,6 +3813,7 @@ export class SessionMaintenance {
 					type: "auto_compaction_end",
 					action,
 					result: undefined,
+					modelCalls,
 					aborted: false,
 					willRetry: false,
 					errorMessage: contextErrorMessage,
@@ -3824,6 +3842,7 @@ export class SessionMaintenance {
 		tokensBefore: number;
 		details: unknown;
 		preserveData: Record<string, unknown> | undefined;
+		modelCalls: readonly CompactionModelCallUsage[];
 		fromExtension: boolean;
 		codexCompaction: CodexCompactionContext | undefined;
 		method: CompactionMethod | undefined;
@@ -3847,6 +3866,7 @@ export class SessionMaintenance {
 					type: "auto_compaction_end",
 					action,
 					result: undefined,
+					modelCalls: args.modelCalls,
 					aborted: true,
 					willRetry: false,
 				},
@@ -3878,6 +3898,7 @@ export class SessionMaintenance {
 			tokensBefore: args.tokensBefore,
 			details: args.details,
 			preserveData: snapcompact.stripPreservedArchive(args.preserveData),
+			modelCalls: args.modelCalls,
 		};
 		// Post-maintenance progress guard — evaluated BEFORE emitting
 		// auto_compaction_end so the TUI rebuild triggered by that event
@@ -3971,7 +3992,7 @@ export class SessionMaintenance {
 		}
 
 		await this.#emitLifecycleEvent(
-			{ type: "auto_compaction_end", action, result, aborted: false, willRetry },
+			{ type: "auto_compaction_end", action, result, modelCalls: args.modelCalls, aborted: false, willRetry },
 			detachPostCommit,
 		);
 

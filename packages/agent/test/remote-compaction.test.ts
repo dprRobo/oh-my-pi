@@ -2010,7 +2010,15 @@ describe("compact() remote compaction failure handling", () => {
 				{ type: "response.output_item.done", output_index: 0, item: compactionItem },
 				{
 					type: "response.completed",
-					response: { usage: { input_tokens: 55, output_tokens: 3, total_tokens: 58 } },
+					response: {
+						usage: {
+							input_tokens: 55,
+							output_tokens: 3,
+							total_tokens: 58,
+							input_tokens_details: { cached_tokens: 7 },
+							output_tokens_details: { reasoning_tokens: 1 },
+						},
+					},
 				},
 			]);
 		};
@@ -2050,6 +2058,19 @@ describe("compact() remote compaction failure handling", () => {
 		expect(result.summary).toBe(
 			"Remote compaction preserved provider-native history for this session. Compaction processed 55 input tokens.",
 		);
+		expect(result.modelCalls).toEqual([
+			{
+				kind: "remote",
+				provider: model.provider,
+				model: model.id,
+				input: 48,
+				output: 3,
+				cacheRead: 7,
+				cacheWrite: 0,
+				totalTokens: 58,
+				reasoningTokens: 1,
+			},
+		]);
 		expect(completeSpy).not.toHaveBeenCalled();
 	});
 

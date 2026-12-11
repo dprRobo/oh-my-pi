@@ -3,7 +3,12 @@ import * as path from "node:path";
 import { scheduler } from "node:timers/promises";
 import { Agent } from "@oh-my-pi/pi-agent-core";
 import * as compactionModule from "@oh-my-pi/pi-agent-core/compaction";
-import { type CompactionPreparation, resolveThresholdTokens, shouldCompact } from "@oh-my-pi/pi-agent-core/compaction";
+import {
+	type CompactionModelCallUsage,
+	type CompactionPreparation,
+	resolveThresholdTokens,
+	shouldCompact,
+} from "@oh-my-pi/pi-agent-core/compaction";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { TempDir } from "@oh-my-pi/pi-utils";
@@ -55,6 +60,8 @@ describe("AgentSession auto-compaction progress guard", () => {
 	let authStorage: AuthStorage;
 	let modelRegistry: ModelRegistry;
 	let compactHookEnabled = true;
+	let hookModelCalls: readonly CompactionModelCallUsage[] = [];
+	let extensionCompactionEnds: Array<{ modelCalls: readonly CompactionModelCallUsage[] }> = [];
 	const tempDirs: TempDir[] = [];
 
 	const NOTICE_SOURCE = "compaction";
@@ -72,8 +79,17 @@ describe("AgentSession auto-compaction progress guard", () => {
 		// while returning the same short-circuit result without compiling a
 		// temporary extension for every test.
 		const extensionRunner = {
-			hasHandlers: (type: string) => compactHookEnabled && type === "session_before_compact",
-			emit: async (event: { type: string; preparation?: CompactionPreparation }) => {
+			hasHandlers: (type: string) =>
+				type === "auto_compaction_end" || (compactHookEnabled && type === "session_before_compact"),
+			emit: async (event: {
+				type: string;
+				preparation?: CompactionPreparation;
+				modelCalls?: readonly CompactionModelCallUsage[];
+			}) => {
+				if (event.type === "auto_compaction_end") {
+					extensionCompactionEnds.push({ modelCalls: event.modelCalls ?? [] });
+					return undefined;
+				}
 				if (event.type !== "session_before_compact" || !event.preparation) return undefined;
 				return {
 					compaction: {
@@ -82,6 +98,7 @@ describe("AgentSession auto-compaction progress guard", () => {
 						firstKeptEntryId: event.preparation.firstKeptEntryId,
 						tokensBefore: event.preparation.tokensBefore,
 						details: {},
+						modelCalls: hookModelCalls,
 					},
 				};
 			},
@@ -119,6 +136,8 @@ describe("AgentSession auto-compaction progress guard", () => {
 	}
 
 	beforeEach(() => {
+		hookModelCalls = [];
+		extensionCompactionEnds = [];
 		compactHookEnabled = true;
 		sessionManager = SessionManager.inMemory();
 
@@ -222,6 +241,33 @@ describe("AgentSession auto-compaction progress guard", () => {
 		});
 		return () => starts;
 	}
+
+	it("forwards exact per-call usage through the public auto-compaction event", async () => {
+		hookModelCalls = [
+			{
+				kind: "compaction_summary",
+				provider: "anthropic",
+				model: "claude-sonnet-4-5",
+				input: 120,
+				output: 30,
+				cacheRead: 400,
+				cacheWrite: 15,
+				totalTokens: 565,
+			},
+		];
+		const { promise: compactionDone, resolve: onCompactionDone } = Promise.withResolvers<void>();
+		session.subscribe(event => {
+			if (event.type === "auto_compaction_end") onCompactionDone();
+		});
+
+		const assistantMsg = highUsageAssistant();
+		session.agent.emitExternalEvent({ type: "message_end", message: assistantMsg });
+		session.agent.emitExternalEvent({ type: "agent_end", messages: [assistantMsg] });
+
+		await compactionDone;
+		await session.waitForIdle();
+		expect(extensionCompactionEnds.at(-1)?.modelCalls).toEqual(hookModelCalls);
+	});
 
 	it("pauses (no continuation, single warning) when compaction creates no headroom", async () => {
 		session.setTodoPhases([{ name: "Work", tasks: [{ content: "Finish task", status: "in_progress" }] }]);

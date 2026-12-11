@@ -13,7 +13,11 @@
  * `types.ts` files and is documented there.
  */
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
-import type { CompactionPreparation, CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
+import type {
+	CompactionModelCallUsage,
+	CompactionPreparation,
+	CompactionResult,
+} from "@oh-my-pi/pi-agent-core/compaction";
 import type { AssistantRetryRecovery, ImageContent, TextContent, ToolResultMessage } from "@oh-my-pi/pi-ai";
 import type { Rule } from "../capability/rule";
 import type { Goal, GoalModeState } from "../goals/state";
@@ -232,6 +236,8 @@ export interface AutoCompactionEndEvent {
 	type: "auto_compaction_end";
 	action: "context-full" | "remote" | "handoff" | "shake" | "snapcompact";
 	result: CompactionResult | undefined;
+	/** Exact provider-reported usage for every completed model request in this compaction attempt. */
+	modelCalls: readonly CompactionModelCallUsage[];
 	aborted: boolean;
 	willRetry: boolean;
 	errorMessage?: string;

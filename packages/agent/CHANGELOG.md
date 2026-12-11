@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Compaction results and callbacks now expose exact provider-reported usage for each local summary, handoff, and streaming V2 remote-compaction request.
+
 ## [18.1.10] - 2026-09-04
 
 ### Fixed

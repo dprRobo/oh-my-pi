@@ -44,6 +44,7 @@ import { Tokenizer } from "../tokenizer";
 import type { AgentMessage } from "../types";
 import {
 	buildCompactionV2Request,
+	type CompactionV2Usage,
 	buildCompactionV2RequestFromBody,
 	getCompactionV2PreserveData,
 	requestCompactionV2Streaming,
@@ -153,6 +154,27 @@ function getMessageFromEntry(entry: SessionEntry): AgentMessage | undefined {
 	return undefined;
 }
 
+export type CompactionModelCallKind =
+	| "compaction_summary"
+	| "compaction_short_summary"
+	| "compaction_turn_prefix"
+	| "handoff"
+	| "remote";
+
+/** Exact token usage reported for one model request made by compaction. */
+export interface CompactionModelCallUsage {
+	kind: CompactionModelCallKind;
+	provider: string;
+	model: string;
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	totalTokens: number;
+	/** Omitted when the provider does not break reasoning out from output. */
+	reasoningTokens?: number;
+}
+
 /** Result from compact() - SessionManager adds uuid/parentUuid when saving */
 export interface CompactionResult<T = unknown> {
 	summary: string;
@@ -164,6 +186,8 @@ export interface CompactionResult<T = unknown> {
 	details?: T;
 	/** Hook-provided data to persist alongside compaction entry. */
 	preserveData?: Record<string, unknown>;
+	/** Exact provider-reported usage for model requests made by this compaction. */
+	modelCalls?: readonly CompactionModelCallUsage[];
 }
 
 // ============================================================================
@@ -652,6 +676,39 @@ function createSummarizationError(prefix: string, response: AssistantMessage): E
 		: new AIError.ProviderHttpError(text, response.errorStatus);
 }
 
+function modelCallUsage(
+	kind: CompactionModelCallKind,
+	provider: string,
+	model: string,
+	usage: Usage,
+): CompactionModelCallUsage {
+	return {
+		kind,
+		provider,
+		model,
+		input: usage.input,
+		output: usage.output,
+		cacheRead: usage.cacheRead,
+		cacheWrite: usage.cacheWrite,
+		totalTokens: usage.totalTokens,
+		...(usage.reasoningTokens === undefined ? {} : { reasoningTokens: usage.reasoningTokens }),
+	};
+}
+
+function remoteModelCallUsage(model: Model, usage: CompactionV2Usage): CompactionModelCallUsage {
+	return {
+		kind: "remote",
+		provider: model.provider,
+		model: model.id,
+		input: Math.max(0, usage.inputTokens - (usage.cachedInputTokens ?? 0)),
+		output: usage.outputTokens,
+		cacheRead: usage.cachedInputTokens ?? 0,
+		cacheWrite: 0,
+		totalTokens: usage.totalTokens,
+		...(usage.reasoningOutputTokens === undefined ? {} : { reasoningTokens: usage.reasoningOutputTokens }),
+	};
+}
+
 function shouldRetryHandoffWithAutoToolChoice(response: AssistantMessage): boolean {
 	if (response.errorStatus !== 400) return false;
 	const message = response.errorMessage ?? "";
@@ -678,6 +735,8 @@ export interface SummaryOptions {
 	 * or `compaction_turn_prefix`). `undefined` keeps the call paths zero-cost.
 	 */
 	telemetry?: AgentTelemetry;
+	/** Receives exact provider-reported usage after each completed compaction request. */
+	onModelCall?: (usage: CompactionModelCallUsage) => void;
 	/**
 	 * Active session thinking level. Threaded from `agent-session.ts` so
 	 * compaction honors the user's `/model` thinking selection instead of
@@ -1007,6 +1066,11 @@ async function summarizeConversationWindow(
 			oneshotKind: "compaction_summary",
 			completeImpl: options?.completeImpl,
 			retry: summaryOneshotRetry(options),
+			onAssistantMessage: response => {
+				options?.onModelCall?.(
+					modelCallUsage("compaction_summary", response.provider, response.model, response.usage),
+				);
+			},
 		},
 	);
 
@@ -1040,6 +1104,8 @@ export interface HandoffOptions {
 	 * wrapped in an OTEL chat span tagged with `pi.gen_ai.oneshot.kind = "handoff"`.
 	 */
 	telemetry?: AgentTelemetry;
+	/** Receives exact provider-reported usage after each completed handoff request. */
+	onModelCall?: (usage: CompactionModelCallUsage) => void;
 	/**
 	 * Active session thinking level. Threaded from `agent-session.ts` so
 	 * handoff generation honors the user's `/model` thinking selection
@@ -1077,6 +1143,8 @@ export interface HandoffFromContextOptions {
 	telemetry?: AgentTelemetry;
 	/** See {@link HandoffOptions.thinkingLevel}. */
 	thinkingLevel?: ThinkingLevel;
+	/** See {@link HandoffOptions.onModelCall}. */
+	onModelCall?: (usage: CompactionModelCallUsage) => void;
 }
 
 /**
@@ -1107,13 +1175,24 @@ export async function generateHandoffFromContext(
 		oneshotKind: "handoff",
 		completeImpl: options.completeImpl,
 		retry: {},
+		onAssistantMessage: response => {
+			options.onModelCall?.(modelCallUsage("handoff", response.provider, response.model, response.usage));
+		},
 	});
 	if (response.stopReason === "error" && shouldRetryHandoffWithAutoToolChoice(response)) {
 		response = await instrumentedCompleteSimple(
 			model,
 			context,
 			{ ...requestOptions, toolChoice: "auto" },
-			{ telemetry: options.telemetry, oneshotKind: "handoff", completeImpl: options.completeImpl, retry: {} },
+			{
+				telemetry: options.telemetry,
+				oneshotKind: "handoff",
+				completeImpl: options.completeImpl,
+				retry: {},
+				onAssistantMessage: response => {
+					options.onModelCall?.(modelCallUsage("handoff", response.provider, response.model, response.usage));
+				},
+			},
 		);
 	}
 
@@ -1157,6 +1236,7 @@ export async function generateHandoff(
 			},
 			telemetry: options.telemetry,
 			thinkingLevel: options.thinkingLevel,
+			onModelCall: options.onModelCall,
 		},
 	);
 }
@@ -1221,6 +1301,11 @@ async function generateShortSummary(
 			oneshotKind: "compaction_short_summary",
 			completeImpl: options?.completeImpl,
 			retry: summaryOneshotRetry(options),
+			onAssistantMessage: response => {
+				options?.onModelCall?.(
+					modelCallUsage("compaction_short_summary", response.provider, response.model, response.usage),
+				);
+			},
 		},
 	);
 
@@ -1561,6 +1646,11 @@ export async function compact(
 	} = preparation;
 
 	const reserveTokens = settings.reserveTokens ?? DEFAULT_RESERVE_TOKENS;
+	const modelCalls: CompactionModelCallUsage[] = [];
+	const onModelCall = (usage: CompactionModelCallUsage): void => {
+		modelCalls.push(usage);
+		options?.onModelCall?.(usage);
+	};
 
 	const summaryOptions: SummaryOptions = {
 		promptOverride: options?.promptOverride,
@@ -1571,6 +1661,7 @@ export async function compact(
 		metadata: options?.metadata,
 		convertToLlm: options?.convertToLlm,
 		telemetry: options?.telemetry,
+		onModelCall,
 		// Honor /model thinking selection on every fan-out summarizer.
 		// Without this propagation, generateSummary / generateTurnPrefixSummary
 		// see options?.thinkingLevel === undefined and resolveCompactionEffort
@@ -1715,6 +1806,9 @@ export async function compact(
 						}),
 					{ signal },
 				);
+				if (remote.usage) {
+					onModelCall(remoteModelCallUsage(model, remote.usage));
+				}
 				preserveData = { ...preserveData, ...storeCompactionV2PreserveData(remote, model) };
 				usedRemoteCompaction = true;
 			} catch (err) {
@@ -1870,6 +1964,7 @@ export async function compact(
 		tokensBefore,
 		details: { readFiles, modifiedFiles } as CompactionDetails,
 		preserveData: finalPreserveData,
+		modelCalls,
 	};
 }
 
@@ -1918,6 +2013,11 @@ async function generateTurnPrefixSummary(
 			oneshotKind: "compaction_turn_prefix",
 			completeImpl: options?.completeImpl,
 			retry: summaryOneshotRetry(options),
+			onAssistantMessage: response => {
+				options?.onModelCall?.(
+					modelCallUsage("compaction_turn_prefix", response.provider, response.model, response.usage),
+				);
+			},
 		},
 	);
 

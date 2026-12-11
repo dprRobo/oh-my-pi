@@ -146,6 +146,37 @@ describe("compaction oneshot telemetry", () => {
 		expect(historySpan?.status.code).not.toBe(SpanStatusCode.ERROR);
 	});
 
+	it("returns exact per-call usage for each compaction summary request", async () => {
+		vi.spyOn(ai, "completeSimple")
+			.mockResolvedValueOnce(makeAssistantMessage("history", makeUsage(200, 90, 10, 5)))
+			.mockResolvedValueOnce(makeAssistantMessage("short", makeUsage(40, 12, 3, 2)));
+
+		const result = await compact(makePreparation(), MODEL, "test-api-key");
+
+		expect(result.modelCalls).toEqual([
+			{
+				kind: "compaction_summary",
+				provider: "mock",
+				model: "mock-model",
+				input: 200,
+				output: 90,
+				cacheRead: 10,
+				cacheWrite: 5,
+				totalTokens: 305,
+			},
+			{
+				kind: "compaction_short_summary",
+				provider: "mock",
+				model: "mock-model",
+				input: 40,
+				output: 12,
+				cacheRead: 3,
+				cacheWrite: 2,
+				totalTokens: 57,
+			},
+		]);
+	});
+
 	it("emits three chat spans for split-turn preparation (history + turn-prefix + short)", async () => {
 		const spy = vi.spyOn(ai, "completeSimple").mockResolvedValue(makeAssistantMessage("ok"));
 
@@ -229,6 +260,60 @@ describe("handoff oneshot telemetry", () => {
 		const span = chats[0];
 		expect(span?.attributes[PiGenAIAttr.OneshotKind]).toBe("handoff");
 		expect(span?.attributes[PiGenAIAttr.RequestToolChoice]).toBe("none");
+	});
+
+	it("reports every completed handoff request across transient and provider-required retries", async () => {
+		const overloaded = makeAssistantMessage("retry", makeUsage(15, 2, 1, 0));
+		overloaded.stopReason = "error";
+		overloaded.errorStatus = 529;
+		overloaded.errorMessage = "overloaded_error";
+		const unsupportedToolChoice = makeAssistantMessage("retry", makeUsage(25, 4, 3, 0));
+		unsupportedToolChoice.stopReason = "error";
+		unsupportedToolChoice.errorStatus = 400;
+		unsupportedToolChoice.errorMessage = "tool_choice none is not supported; use auto";
+		vi.spyOn(ai, "completeSimple")
+			.mockResolvedValueOnce(overloaded)
+			.mockResolvedValueOnce(unsupportedToolChoice)
+			.mockResolvedValueOnce(makeAssistantMessage("## Goal\nContinue", makeUsage(30, 8, 5, 0)));
+		const modelCalls: unknown[] = [];
+
+		await generateHandoff([makeUserMessage("start")], MODEL, "test-api-key", {
+			systemPrompt: ["Live system prompt"],
+			onModelCall: call => modelCalls.push(call),
+		});
+
+		expect(modelCalls).toEqual([
+			{
+				kind: "handoff",
+				provider: "mock",
+				model: "mock-model",
+				input: 15,
+				output: 2,
+				cacheRead: 1,
+				cacheWrite: 0,
+				totalTokens: 18,
+			},
+			{
+				kind: "handoff",
+				provider: "mock",
+				model: "mock-model",
+				input: 25,
+				output: 4,
+				cacheRead: 3,
+				cacheWrite: 0,
+				totalTokens: 32,
+			},
+			{
+				kind: "handoff",
+				provider: "mock",
+				model: "mock-model",
+				input: 30,
+				output: 8,
+				cacheRead: 5,
+				cacheWrite: 0,
+				totalTokens: 43,
+			},
+		]);
 	});
 });
 

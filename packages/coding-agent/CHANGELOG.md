@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `auto_compaction_end` events now include exact provider-reported usage for every completed model request in the compaction attempt.
+
 ## [18.1.12] - 2026-09-06
 
 - Fixed edit and write results to report the formatted bytes actually committed by LSP writethrough.

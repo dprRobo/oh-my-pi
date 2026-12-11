@@ -1090,6 +1090,7 @@ function createCustomToolsExtension(tools: CustomTool[], sourcePaths?: ReadonlyM
 					reason: "auto_compaction_end",
 					action: event.action,
 					result: event.result,
+					modelCalls: event.modelCalls,
 					aborted: event.aborted,
 					willRetry: event.willRetry,
 					errorMessage: event.errorMessage,

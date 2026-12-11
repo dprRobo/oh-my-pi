@@ -1682,6 +1682,8 @@ export interface InstrumentedChatSpanOptions {
 	 * (3 attempts, 500ms base backoff, `retry-after` honored).
 	 */
 	readonly retry?: OneshotRetryOptions;
+	/** Called once for every completed transport attempt, including retryable error responses. */
+	readonly onAssistantMessage?: (message: AssistantMessage) => void;
 }
 
 /**
@@ -1747,11 +1749,13 @@ export async function instrumentedCompleteSimple<TApi extends Api>(
 			// oneshots. `getResponseHeaders` hands the failed attempt's headers to
 			// the retry layer — an AssistantMessage carries none, so this is what
 			// makes `retry-after` on a real 429/529 actually honored.
-			const runOnce = () => {
+			const runOnce = async () => {
 				// Clear first so a previous attempt's `retry-after` can never be
 				// reused for a later failure that arrived without headers.
 				capturedHeaders = undefined;
-				return complete(model, ctx, { ...options, onResponse: captureOnResponse });
+				const message = await complete(model, ctx, { ...options, onResponse: captureOnResponse });
+				span.onAssistantMessage?.(message);
+				return message;
 			};
 			const message = span.retry
 				? await retryTransientCompletion(runOnce, {

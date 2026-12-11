@@ -183,6 +183,7 @@ export class SessionHandoff {
 					// resolveCompactionEffort so unsupported-effort models don't trip
 					// requireSupportedEffort.
 					thinkingLevel: this.#host.thinkingLevel(),
+					onModelCall: options?.onModelCall,
 				},
 			);
 			const handoffText = this.#host.deobfuscateFromProvider(rawHandoffText);
