@@ -38,6 +38,7 @@ const LANGUAGES: Readonly<Record<string, readonly string[]>> = {
 	vue: ["vue"],
 	svelte: ["svelte"],
 	astro: ["astro"],
+	daml: ["daml"],
 	json: ["json"],
 	jsonc: ["jsonc"],
 	yaml: ["yaml", "yml"],
@@ -119,6 +120,7 @@ export function languageFromPath(path: string): string | undefined {
 	if (base === "dockerfile" || base.startsWith("dockerfile.") || base === "containerfile") return "dockerfile";
 	if (base === ".emacs") return "emacs-lisp";
 	if (base === "cmakelists.txt") return "cmake";
+	if (base === "daml.bundle") return "daml";
 	if (base === "gnumakefile") return "make";
 	const dot = base.lastIndexOf(".");
 	return BY_EXTENSION.get(dot < 0 ? base : base.slice(dot + 1));

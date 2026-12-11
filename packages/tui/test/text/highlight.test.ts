@@ -32,6 +32,13 @@ describe("languageFromPath", () => {
 		expect(languageFromPath("README")).toBeUndefined();
 		expect(languageFromPath("/a.b/README")).toBeUndefined();
 	});
+
+	it("selects DAML previews for .daml files and the exact daml.bundle basename", () => {
+		expect(languageFromPath("/project/config.daml")).toBe("daml");
+		expect(languageFromPath("/project/daml.bundle")).toBe("daml");
+		expect(languageFromPath("/project/unrelated.bundle")).toBeUndefined();
+		expect(languageFromPath("/project/config.daml.bundle")).toBeUndefined();
+	});
 });
 
 describe("highlighting", () => {
