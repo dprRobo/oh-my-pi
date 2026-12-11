@@ -1,0 +1,8 @@
+{
+	"compilerOptions": {
+		"paths": {
+			"@oh-my-pi/pi-coding-agent": ["../../../src/index.ts"],
+			"@oh-my-pi/pi-coding-agent/*": ["../../../src/*"]
+		}
+	}
+}

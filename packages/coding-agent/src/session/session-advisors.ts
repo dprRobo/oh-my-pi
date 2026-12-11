@@ -422,6 +422,8 @@ export interface AdvisorCatchupOptions {
 
 /** Inputs that configure the advisor roster owned by a session. */
 export interface SessionAdvisorsOptions {
+	/** False permanently disables advisor runtimes for this session. */
+	allowed?: boolean;
 	enabled: boolean;
 	tools?: AgentTool[];
 	/**
@@ -556,6 +558,7 @@ export interface AdvisorStatusOverviewEntry {
 /** Owns advisor runtimes, delivery policy, context maintenance, and status reporting. */
 export class SessionAdvisors {
 	readonly #host: SessionAdvisorsHost;
+	readonly #allowed: boolean;
 	#advisorEnabled: boolean;
 	#advisorTools: AgentTool[] | undefined;
 	#advisorCreateGrepTool: SessionAdvisorsOptions["createGrepTool"];
@@ -629,7 +632,8 @@ export class SessionAdvisors {
 
 	constructor(host: SessionAdvisorsHost, options: SessionAdvisorsOptions) {
 		this.#host = host;
-		this.#advisorEnabled = options.enabled;
+		this.#allowed = options.allowed !== false;
+		this.#advisorEnabled = this.#allowed && options.enabled;
 		this.#advisorTools = options.tools;
 		this.#advisorCreateGrepTool = options.createGrepTool;
 		this.#advisorCreateEditTool = options.createEditTool;
@@ -2776,6 +2780,7 @@ export class SessionAdvisors {
 	 * @returns true when the advisor is actively running after the call.
 	 */
 	setAdvisorEnabled(enabled: boolean): boolean {
+		enabled &&= this.#allowed;
 		this.#advisorEnabled = enabled;
 		if (enabled) {
 			if (this.#advisors.length > 0 && !this.#advisorRuntimeMatchesCurrentConfig()) {

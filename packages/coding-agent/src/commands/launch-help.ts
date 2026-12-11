@@ -108,6 +108,9 @@ export const launchHelp = {
 		"no-extensions": Flags.boolean({
 			description: "Disable extension discovery (explicit -e paths still work)",
 		}),
+		"restricted-startup": Flags.boolean({
+			description: "rpc-ui only: one non-deferrable trusted-extension tool, without discovery or MCP",
+		}),
 		"no-skills": Flags.boolean({ description: "Disable skills discovery and loading" }),
 		skills: Flags.string({ description: "Comma-separated glob patterns to filter skills (e.g., git-*,docker)" }),
 		"no-rules": Flags.boolean({ description: "Disable rules discovery and loading" }),

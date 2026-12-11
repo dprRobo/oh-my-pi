@@ -85,6 +85,7 @@ export interface Args {
 	hooks?: string[];
 	extensions?: string[];
 	trustedExtensions?: string[];
+	restrictedStartup?: boolean;
 	noExtensions?: boolean;
 	pluginDirs?: string[];
 	print?: boolean;
@@ -388,6 +389,8 @@ export function parseArgs(inputArgs: string[], extensionFlags?: Map<string, { ty
 			result.printThoughts = true;
 		} else if (arg === "--no-extensions") {
 			result.noExtensions = true;
+		} else if (arg === "--restricted-startup") {
+			result.restrictedStartup = true;
 		} else if (arg === "--no-skills") {
 			result.noSkills = true;
 		} else if (arg === "--no-rules") {
@@ -449,6 +452,24 @@ export function parseArgs(inputArgs: string[], extensionFlags?: Map<string, { ty
 		if (!path.isAbsolute(trustedPath)) {
 			throw new CliUsageError(`--trusted-extension requires an absolute path: ${trustedPath}`);
 		}
+	}
+	if (
+		result.restrictedStartup &&
+		((result.trustedExtensions?.length ?? 0) !== 1 ||
+			result.tools?.length !== 1 ||
+			(result.pluginDirs?.length ?? 0) > 0 ||
+			result.mode !== "rpc-ui" ||
+			result.print ||
+			result.printThoughts ||
+			result.advisor ||
+			result.prewalk ||
+			result.prewalkInto !== undefined ||
+			result.planYolo ||
+			result.planYoloInto !== undefined)
+	) {
+		throw new CliUsageError(
+			"--restricted-startup requires --mode rpc-ui without print or plan startup, one --trusted-extension and exactly one tool; plugin directories, --advisor and prewalk are not allowed",
+		);
 	}
 
 	if (result.systemPrompt !== undefined && result.systemPromptTemplate !== undefined) {

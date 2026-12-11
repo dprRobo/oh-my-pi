@@ -175,6 +175,7 @@ interface SessionToolsOptions {
 	createVibeTools?: () => AgentTool[];
 	/** Creates the private `think` scratchpad tool for runtime setting changes. */
 	createThinkTool?: () => Promise<AgentTool | null>;
+	allowRpcHostTools?: boolean;
 	builtInToolNames?: Iterable<string>;
 	presentationPinnedToolNames?: ReadonlySet<string>;
 	/** MCP tool names whose current registry entries came from the manager snapshot. */
@@ -408,6 +409,7 @@ export class SessionTools {
 	/** An MCP refresh landed while vibe narrowed the active set; vibe exit activates its manager tools. */
 	#vibeDeferredMcpRefresh = false;
 	#builtInToolNames: Set<string>;
+	readonly #allowRpcHostTools: boolean;
 	#rpcHostToolNames = new Set<string>();
 	#mcpManagerToolNames = new Set<string>();
 	#extensionMcpTools = new Map<string, AgentTool>();
@@ -555,6 +557,7 @@ export class SessionTools {
 		this.#toolRegistry = options.toolRegistry ?? new Map();
 		this.#createVibeTools = options.createVibeTools;
 		this.#createThinkTool = options.createThinkTool;
+		this.#allowRpcHostTools = options.allowRpcHostTools !== false;
 		this.#builtInToolNames = new Set(options.builtInToolNames ?? []);
 		this.#mcpManagerToolNames = new Set(options.mcpManagerToolNames ?? []);
 		if (options.mcpManagerToolNames === undefined) {
@@ -2844,6 +2847,9 @@ export class SessionTools {
 
 	/** Replaces RPC host-owned tools and refreshes the active set before the next model call. */
 	refreshRpcHostTools(rpcTools: AgentTool[]): Promise<void> {
+		if (!this.#allowRpcHostTools) {
+			return Promise.reject(new Error("RPC host tools are disabled by restricted startup"));
+		}
 		const snapshot = [...rpcTools];
 		return this.runToolRegistryMutation(() => this.#applyRpcHostToolRefresh(snapshot));
 	}

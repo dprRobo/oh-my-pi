@@ -279,6 +279,10 @@ export interface AgentSessionConfig {
 	createMemoryTools?: () => Promise<AgentTool[]>;
 	/** Creates the private `think` scratchpad tool for runtime setting changes. */
 	createThinkTool?: () => Promise<AgentTool | null>;
+	/** Whether the host may contribute RPC tools after construction. Defaults to true. */
+	allowRpcHostTools?: boolean;
+	/** CLI-internal restricted-startup profile marker. */
+	restrictedStartup?: boolean;
 	/** Model registry for API key resolution and model discovery. */
 	modelRegistry: ModelRegistry;
 	/**

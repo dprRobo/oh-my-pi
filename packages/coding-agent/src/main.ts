@@ -1640,9 +1640,9 @@ export async function buildSessionOptions(
 	if (parsed.noPrewalk && (parsed.prewalk || parsed.prewalkInto !== undefined)) {
 		throw new Error("--no-prewalk cannot be combined with --prewalk or --prewalk-into");
 	}
-	options.suppressAutoPrewalk = parsed.noPrewalk;
+	options.suppressAutoPrewalk = parsed.restrictedStartup || parsed.noPrewalk;
 	const explicitPrewalk = parsed.prewalk === true || parsed.prewalkInto !== undefined;
-	const prewalkEnabled = parsed.noPrewalk
+	const prewalkEnabled = options.suppressAutoPrewalk
 		? false
 		: explicitPrewalk
 			? true
@@ -1789,6 +1789,14 @@ export async function buildSessionOptions(
 		});
 		options.disableExtensionDiscovery = true;
 		options.additionalExtensionPaths = trustedPaths;
+		if (parsed.restrictedStartup) {
+			options.restrictToolNames = true;
+			options.restrictedExtension = trustedPaths[0];
+			options.skills = [];
+			options.rules = [];
+			options.noContextFiles = true;
+			options.skipPythonPreflight = true;
+		}
 	} else {
 		// Additional extension paths from CLI
 		const cliExtensionPaths = [...(parsed.extensions ?? []), ...(parsed.hooks ?? [])];
@@ -1830,6 +1838,9 @@ export async function runRootCommand(
 	rawArgs: string[],
 	deps: RunRootCommandDependencies = DEFAULT_RUN_ROOT_DEPENDENCIES,
 ): Promise<void> {
+	if (parsed.restrictedStartup && parsed.mode !== "rpc-ui") {
+		throw new CliUsageError("--restricted-startup requires --mode rpc-ui without print or plan startup");
+	}
 	logger.startTiming();
 	startStartupWatchdog();
 	try {
@@ -1889,8 +1900,9 @@ export async function runRootCommand(
 		// Kick off plugin-root preload in parallel with the remaining startup work.
 		// Awaited later (before extension/skill discovery in createAgentSession needs it).
 		const home = os.homedir();
-		const pluginPreloadPromise =
-			parsedArgs.pluginDirs && parsedArgs.pluginDirs.length > 0
+		const pluginPreloadPromise = parsedArgs.restrictedStartup
+			? Promise.resolve()
+			: parsedArgs.pluginDirs && parsedArgs.pluginDirs.length > 0
 				? logger.time("injectPluginDirRoots", injectPluginDirRoots, home, parsedArgs.pluginDirs, getProjectDir())
 				: logger.time("preloadPluginRoots", preloadPluginRoots, home, getProjectDir());
 		// Mark the promise as handled so a synchronous failure does not surface as an unhandled-rejection
@@ -1961,8 +1973,16 @@ export async function runRootCommand(
 			? Promise.resolve(deps.settings)
 			: logger.time("settings:init", Settings.init, { cwd, configFiles: parsedArgs.config });
 		settingsPromise.catch(() => {});
-		const authStoragePromise = logger.time("discoverAuthStorage", async () =>
-			(deps.discoverAuthStorage ?? discoverAuthStorage)(undefined, { settings: await settingsPromise }),
+		const settingsInstance = await settingsPromise;
+		if (
+			parsedArgs.restrictedStartup &&
+			cfgPlanEnabled.get(settingsInstance) &&
+			cfgPlanDefaultOnStartup.get(settingsInstance)
+		) {
+			throw new CliUsageError("--restricted-startup requires --mode rpc-ui without print or plan startup");
+		}
+		const authStoragePromise = logger.time("discoverAuthStorage", () =>
+			(deps.discoverAuthStorage ?? discoverAuthStorage)(undefined, { settings: settingsInstance }),
 		);
 		authStoragePromise.catch(() => {});
 		let authStorage: AuthStorage;
@@ -1975,7 +1995,6 @@ export async function runRootCommand(
 			process.exit(1);
 		}
 
-		const settingsInstance = await settingsPromise;
 		// Process-lifetime: broker/account-policy edits reconfigure the shared credential store.
 		createAuthStorageSettingsSync(settingsInstance, authStorage);
 		if (parsedArgs.approvalMode) {
@@ -2671,7 +2690,7 @@ export async function runRootCommand(
 				}
 				throw error;
 			}
-			scheduleMarketplaceAutoUpdate(marketplaceAutoUpdateOptions);
+			if (!parsedArgs.restrictedStartup) scheduleMarketplaceAutoUpdate(marketplaceAutoUpdateOptions);
 
 			// Cold-revive support: a `parked` subagent ref restored from disk (Agent Hub
 			// scan, collab mirror, resumed process) has a sessionFile but no in-memory

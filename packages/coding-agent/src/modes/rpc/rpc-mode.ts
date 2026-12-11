@@ -1909,6 +1909,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				if (result.images !== undefined) images = result.images;
 			}
 			if (!isCurrent()) return "cancelled";
+			if (session.restrictedStartup && text.trimStart().startsWith("/")) {
+				throw new Error("Restricted startup does not accept slash commands");
+			}
 			if (!text.trim() && !images?.length) return "local";
 			if (command.type === "steer") {
 				await session.steer(text, images);
