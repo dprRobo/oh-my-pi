@@ -23,7 +23,8 @@ const MAX_ROWS = 8;
 
 function autosize(el: HTMLTextAreaElement | null): void {
 	if (!el) return;
-	el.style.height = "0px";
+	// Keep a visible text line while measuring so mobile IMEs retain their editing surface.
+	el.style.height = "auto";
 	const max = MAX_ROWS * LINE_PX + PAD_Y;
 	el.style.height = `${Math.max(LINE_PX + PAD_Y, Math.min(el.scrollHeight, max))}px`;
 	el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
